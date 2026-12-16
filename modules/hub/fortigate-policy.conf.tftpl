@@ -40,7 +40,7 @@ config firewall policy
         set logtraffic ${r.log ? "all" : "disable"}
 %{ if r.action == "pass" ~}
         set nat ${r.nat ? "enable" : "disable"}
-        set tcp-session-without-syn ${r.state == "sloppy" ? "all" : "none"}
+        set tcp-session-without-syn ${r.state == "sloppy" ? "all" : "disable"}
 %{ endif ~}
     next
 %{ endfor ~}

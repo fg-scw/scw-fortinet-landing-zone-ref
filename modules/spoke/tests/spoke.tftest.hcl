@@ -64,6 +64,11 @@ run "slot_five_with_bypass" {
   }
 
   assert {
+    condition     = alltrue([for acl in scaleway_vpc_acl.this : alltrue([for r in acl.rules : r.src_port_high == 65535 && r.dst_port_high != 0])])
+    error_message = "Every rule, ICMP included, must spell all ports 0-65535, as the API stores it."
+  }
+
+  assert {
     condition     = scaleway_vpc_acl.this["pub"].default_policy == "drop" && length(scaleway_edge_services_plan.this) == 1
     error_message = "Default-deny NACL and the declared Edge Services plan are expected."
   }
