@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Offline test of fortigate.sh policy: cli and sleep are stubbed, nothing
+# Offline test of fortigate.sh policy and check_cpus: cli and sleep are stubbed, nothing
 # leaves the machine. Run: bash modules/hub/test_fortigate.sh
 set -u
 export FGT_STATE_DIR=$(mktemp -d)
@@ -44,5 +44,14 @@ MODE_11="a-p, primary" MODE_12="a-p, primary"
 : >"$calls"; policy 2>/dev/null
 check "two primaries refused" 1 $?
 check "nothing pushed to a split pair" 0 "$(grep -vc 'get system status' "$calls")"
+
+# vCPUs: CPUS holds the active count of each successive boot.
+status() { echo 'License Status: Valid'; }
+reboot_node() { echo reboot >>"$calls"; }
+cli() { cat >/dev/null; printf 'hub-fw1 # Active CPU number: %s\nTotal CPU number: 2\n' "$([ -s "$calls" ] && echo "$AFTER" || echo "$BEFORE")"; }
+cpu_case() { : >"$calls"; BEFORE=$1 AFTER=$2; check_cpus 10.0.6.11 2>/dev/null; echo "$? $(wc -l <"$calls" | tr -d ' ')"; }
+check "all vCPUs in use: no reboot" "0 0" "$(cpu_case 2 2)"
+check "one vCPU idle: one reboot" "0 1" "$(cpu_case 1 2)"
+check "still idle after the reboot: refused" "1 1" "$(cpu_case 1 1)"
 
 exit $fails

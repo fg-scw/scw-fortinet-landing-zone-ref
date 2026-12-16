@@ -3,7 +3,7 @@
 # in failover.tf.
 
 locals {
-  rule_defaults = { protocol = "any", port = null, port_end = null, state = "sloppy", destination_not = false, log = true, nat = false }
+  rule_defaults = { protocol = "any", port = null, port_end = null, state = "keep", destination_not = false, log = true, nat = false }
 
   # Customer rules go first: the first matching policy wins, so an exception can precede
   # the inter-spoke block. Default deny: the hub reaches spokes only on endpoint backends.
@@ -74,6 +74,10 @@ locals {
     aliases  = local.fgt_aliases
     services = local.fgt_services
     rules    = local.policy_rules
+
+    sloppy       = anytrue([for r in local.policy_rules : r.action == "pass" && r.state == "sloppy"])
+    inspection   = var.policy.inspection
+    implicit_log = length(local.syslog) > 0
 
     failover_host = "@@FAILOVER_HOST@@"
   })

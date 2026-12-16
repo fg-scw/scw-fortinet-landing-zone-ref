@@ -20,7 +20,7 @@ Le hub occupe `10.0.4.0/24` (Egress), `10.0.5.0/24` (Hybrid), `10.0.6.0/24` (Mgm
 
 ## Filtrage
 
-Le firewall refuse tout ce que sa politique n'ouvre pas. Par défaut, il bloque le trafic entre spokes et laisse sortir les spokes vers Internet. Le réseau Egress du hub n'atteint un spoke que sur les backends des expositions du hub, par une règle `[HUB]` limitée à leurs IP et à leur port. Les flux on-prem et les exceptions entre spokes se déclarent dans `policy.yaml`. Une exposition passe toujours par Edge Services, qui porte le certificat TLS et le WAF, et son Load Balancer n'accepte que les IP d'Edge Services.
+Le firewall refuse tout ce que sa politique n'ouvre pas. Par défaut, il bloque le trafic entre spokes et laisse sortir les spokes vers Internet. Le réseau Egress du hub n'atteint un spoke que sur les backends des expositions du hub, par une règle `[HUB]` limitée à leurs IP et à leur port. Les flux on-prem et les exceptions entre spokes se déclarent dans `policy.yaml`. Chaque règle `pass` exige un SYN pour ouvrir une session TCP et passe par l'IPS et l'antivirus. Tous les refus sont journalisés, refus implicite compris si le relais syslog est actif. Une exposition passe toujours par Edge Services, qui porte le certificat TLS et le WAF, et son Load Balancer n'accepte que les IP d'Edge Services.
 
 <img alt="Filtrage : un flux vers une VM de spoke franchit le FortiGate entre VPC, la NACL à la frontière du VPC, puis le security group de la carte." src="lz-security.svg">
 

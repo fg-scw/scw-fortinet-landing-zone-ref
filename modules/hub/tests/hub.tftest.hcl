@@ -211,9 +211,12 @@ run "default_policy" {
       can(regex("(?s)edit 1\\s+set name \"lz-1\"\\s+set comments \"\\[EW\\][^\"]*\"\\s+set srcintf \"port3\"\\s+set dstintf \"port3\"\\s+set srcaddr \"SPOKE_NETS\"\\s+set dstaddr \"SPOKE_NETS\".*?set action deny", terraform_data.fw_policy.input)),
       can(regex("(?s)\\[EGRESS\\][^\"]*\"\\s+set srcintf \"port3\"\\s+set dstintf \"port5\"\\s+set srcaddr \"SPOKE_NETS\"\\s+set dstaddr \"internal_nets\"\\s+set dstaddr-negate enable\\s+set action accept.*?set logtraffic disable\\s+set nat enable", terraform_data.fw_policy.input)),
       !strcontains(terraform_data.fw_policy.input, "[VPN]") && !strcontains(terraform_data.fw_policy.input, "[HUB]"),
-      strcontains(terraform_data.fw_policy.input, "set tcp-session-without-syn all"),
+      strcontains(terraform_data.fw_policy.input, "set tcp-session-without-syn disable"),
+      !strcontains(terraform_data.fw_policy.input, "set tcp-session-without-syn all"),
+      strcontains(terraform_data.fw_policy.input, "set fwpolicy-implicit-log disable"),
+      length(regexall("set utm-status enable\\s+set ssl-ssh-profile \"certificate-inspection\"\\s+set ips-sensor \"default\"\\s+set av-profile \"default\"", terraform_data.fw_policy.input)) == 1,
     ])
-    error_message = "Default deny: inter-spoke block, then Internet egress with SNAT (no traffic log without syslog); nothing from the hub or on-prem by default; transit is sloppy."
+    error_message = "Default deny: inter-spoke block, then Internet egress with SNAT (no traffic log without syslog); nothing from the hub or on-prem by default; TCP sessions start with a SYN; pass rules are inspected."
   }
 
   assert {
@@ -247,8 +250,28 @@ run "egress_logged_with_syslog" {
   }
 
   assert {
-    condition     = can(regex("(?s)\\[EGRESS\\].*?set logtraffic all", terraform_data.fw_policy.input))
-    error_message = "With a remote collector, Internet sessions of the spokes are logged."
+    condition     = can(regex("(?s)\\[EGRESS\\].*?set logtraffic all", terraform_data.fw_policy.input)) && strcontains(terraform_data.fw_policy.input, "set fwpolicy-implicit-log enable")
+    error_message = "With a remote collector, Internet sessions of the spokes and implicit denies are logged."
+  }
+}
+
+run "sloppy_and_no_inspection_are_explicit" {
+  command = plan
+
+  variables {
+    policy = {
+      inspection = false
+      rules      = [{ description = "Asymmetric flow", action = "pass", source = "10.0.9.0/24", destination = "SPOKE_NETS", state = "sloppy" }]
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      strcontains(terraform_data.fw_policy.input, "set tcp-session-without-syn enable"),
+      length(regexall("set tcp-session-without-syn all", terraform_data.fw_policy.input)) == 1,
+      !strcontains(terraform_data.fw_policy.input, "set ips-sensor"),
+    ])
+    error_message = "Only the rule that asks for it accepts a session without SYN; inspection can be turned off."
   }
 }
 

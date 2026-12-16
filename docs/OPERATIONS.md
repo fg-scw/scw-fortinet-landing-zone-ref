@@ -33,7 +33,7 @@ Un nœud reconstruit revient en secondaire et le cluster ne rebascule pas. Il pe
 
 La nouvelle VM reprend la licence de l'ancienne, et FortiGuard peut la compter comme un doublon. Sur une reconstruction nœud par nœud, un des deux nœuds a reçu `code: 401`, puis `code: 200` 1 h 43 plus tard, mais il est resté à `1 CPU/1 allowed` et sans contrat, même après un redémarrage. Après une destruction complète et 104 minutes d'attente, les deux nœuds ont eu 32 CPU et leurs contrats dès le démarrage. Fortinet demande 90 minutes sans l'ancienne VM avant de recharger la licence, sinon un ticket TAC.
 
-Après chaque reconstruction, contrôlez `code` et `dup` dans `diagnose hardware sysinfo vm full`, et `VM Resources` dans `get system status`. `License Status: Valid` ne suffit pas.
+`License Status: Valid` ne suffit pas : un nœud peut démarrer avec 1 vCPU actif sur 2. `fortigate.sh ready` compare les vCPU actifs et présents (`execute cpu show`), redémarre le nœud une fois s'il en manque (90 s mesurées sur un secondaire), puis arrête l'apply s'il en manque encore. Contrôlez alors `code` et `dup` dans `diagnose hardware sysinfo vm full`. N'utilisez pas `execute cpu add` sur un cluster en service : les deux nœuds ont gelé à la bascule suivante.
 
 ## Après la réparation d'un firewall
 
@@ -100,6 +100,7 @@ La même erreur vient aussi du nettoyage du conteneur de bascule, qui se termine
 | `REMOTE HOST IDENTIFICATION HAS CHANGED` vers un firewall ou un bastion | nœud reconstruit, ou nouvelle Public Gateway sur l'IP d'une ancienne | `ssh-keygen -R '[<ip-pgw>]:<port>'` pour le bastion, `ssh-keygen -R <ip-mgmt>` pour le nœud |
 | `Connection timed out during banner exchange` vers une VM | port fermé par la NACL du spoke | ajouter une règle `nacl_inbound`, puis appliquer |
 | plus de trafic via le hub, IPAM de la VIP Hub sur le secondaire | le routeur VPC suit la dernière écriture : déplacement manuel vers le mauvais nœud, ou appel tardif juste après un redémarrage du conteneur | lancer la ligne du primaire de `failover_commands` ; sinon, le rattrapage de la minute 7 corrige |
+| événements 37910 et 37893 sur les deux nœuds, chacun se dit primaire | lien heartbeat coupé, les nœuds sont vivants ([split brain](HA-CONTENEUR.md#split-brain)) | rétablir `port4` ou `pn-ha` ; si cela dure, éteindre le nœud que l'IPAM ne désigne pas |
 | `fortigate.sh ready` ou le push de politique échoue en SSH | poste hors de `admin_cidrs`, ou `ssh` ou `scw` manquant | corriger, puis relancer l'apply |
 | `admin key never accepted: user data not applied` | le disque avait déjà démarré, ou l'Instance a une IP publique (pas de CD-ROM NoCloud) | repartir du snapshot d'usine, sans IP publique ; en console série, `diagnose debug cloudinit show` |
 | le plan refuse `policy.yaml` | syntaxe, alias inconnu, description en double ou contenant `<`, `>` ou `&` | corriger `policy.yaml` |
@@ -112,7 +113,9 @@ La même erreur vient aussi du nettoyage du conteneur de bascule, qui se termine
 - L'IAM Scaleway s'applique à un projet entier : tout opérateur du projet a les mêmes droits sur chaque spoke, le hub et les firewalls. Pour séparer des équipes, prenez la branche `hub-spoke-multi-project`.
 - Les chemins Internet créés dans le projet (IP publique d'instance, Load Balancer, nœuds Kapsule avec IP publique) ne passent pas par le firewall. Le contrôle passe par un inventaire : `scw instance ip list project-id=<projet>`, `scw lb list project-id=<projet>`.
 - Le state contient le mot de passe `admin`, le mot de passe HA, les user data des firewalls (licences comprises) et les clés de bascule : protégez le bucket.
-- Les règles sont en *sloppy state* par défaut : les sessions survivent à une bascule, jamais à la perte d'une Public Gateway, car l'IP publique change. Voir aussi [Après la réparation d'un firewall](#après-la-réparation-dun-firewall).
+- Une session TCP doit commencer par un SYN (`state: keep`, par défaut). Les sessions ouvertes survivent quand même à une bascule, car FGCP les synchronise, jamais à la perte d'une Public Gateway, car l'IP publique change. `state: sloppy` accepte une session prise en cours de route : à réserver à un flux asymétrique. Voir aussi [Après la réparation d'un firewall](#après-la-réparation-dun-firewall).
+- L'IPS et l'antivirus ne voient pas le contenu HTTPS : le profil `certificate-inspection` lit seulement le certificat. Le débit avec inspection n'a pas été mesuré sur `POP2-2C-8G`.
+- Le heartbeat FGCP n'a qu'un lien : en unicast, FortiOS ne prend qu'une adresse de pair. Voir [Split brain](HA-CONTENEUR.md#split-brain).
 - `policy.nat_outbound` n'est pas pris en charge : le trafic Internet des spokes sort par la VIP egress.
 - Les NACL laissent revenir TCP et UDP sur 32768-65535 depuis toute source : un service qui écoute sur ces ports est joignable hors du spoke, sauf derrière le security group de référence du spoke (sortie `security_group_ids`). Tout opérateur du projet peut modifier ces groupes : surveillez-les par Audit Trail. Un security group sur une carte Private Network y désactive l'IPv6, et les NACL n'ont ni règles ni routes IPv6.
 - Redis, MongoDB, Kafka, OpenSearch et ClickHouse ne suivent pas le routage VPC : ils ne sont joignables que depuis leur Private Network.

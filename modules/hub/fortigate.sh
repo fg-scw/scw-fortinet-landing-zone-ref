@@ -91,6 +91,27 @@ check_macs() { # $1 host; FGT_MACS "port2=<mac> ..."
   done
 }
 
+# A node can boot with a valid licence and leave vCPUs idle: FortiOS counts them once, at boot,
+# before it has read the licence. One reboot brings them in. Never `execute cpu add`: on a live
+# pair it froze both nodes at the next failover.
+cpus() { cli "$1" <<<'execute cpu show' | awk '/Active CPU number:/ { a = $NF } /Total CPU number:/ { t = $NF } END { print a "/" t }'; }
+check_cpus() { # $1 host
+  local c; c=$(cpus "$1")
+  [ "$c" != / ] && [ "${c%/*}" = "${c#*/}" ] && return
+  log "$c vCPUs in use, rebooting once"
+  reboot_node "$1"
+  for _ in $(seq 60); do
+    sleep 10
+    status "$1" | grep 'License Status: Valid' >/dev/null || continue
+    c=$(cpus "$1") || continue
+    [ "$c" != / ] && [ "${c%/*}" = "${c#*/}" ] && return
+  done
+  log "still $c vCPUs in use: check 'code' and 'dup' in 'diagnose hardware sysinfo vm full'"
+  return 1
+}
+# The confirmation needs a terminal.
+reboot_node() { printf 'execute reboot\ny\n' | ssh -tt -F "$(cfg "$1")" -o BatchMode=yes "admin@$1" >/dev/null 2>&1 || true; }
+
 # A standalone node is never primary: the pair did not form a cluster.
 is_primary() { cli "$1" <<<'get system status' | grep -E 'Current HA mode: a-p, (primary|master)' >/dev/null; }
 
@@ -116,6 +137,7 @@ ready() {
       sleep 10
     done
     status "$h" | grep 'License Status: Valid' >/dev/null || { log "licence still not valid"; return 1; }
+    check_cpus "$h"
   fi
   check_macs "$h"
   # Clear the cloud-init log, which holds the user data CLI and its passwords.

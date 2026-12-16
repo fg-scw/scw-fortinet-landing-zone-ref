@@ -96,6 +96,33 @@ Le nœud revenu est in-sync 9 s après la remise des ports. `override` étant d�
 
 Un failback n'arrive que si les deux nœuds ont subi une panne à moins de 300 s d'écart. Il coûte au plus 1,2 s en est-ouest et 4,3 s vers Internet, sans reset.
 
+## Split brain
+
+`port4` du secondaire coupé seul pendant 90 s, les autres ports restant actifs. Un essai, en TCP strict avec inspection.
+
+| Moment | Constat |
+|---|---|
+| T+4 s | chaque nœud journalise 37910 (heartbeat perdu) et 37893 (pair mort), et se déclare primaire |
+| jusqu'à T+58 s | les deux envoient leurs 60 Gratuitous ARP : le next hop alterne, microcoupures de 0,7 à 1,7 s |
+| T+58 s à T+91 s | plus aucune coupure |
+| reconnexion | cluster in-sync, un seul primaire, aucune coupure |
+
+Les sessions TCP ouvertes avant la coupure ont toutes survécu. L'IPAM est restée sur fw1. Une session ouverte pendant le split brain n'existe que sur un nœud : elle peut tomber à la reconnexion, ce que le test n'a pas mesuré.
+
+Un second lien heartbeat n'est pas possible en unicast : `unicast-hb-peerip` ne prend qu'une adresse. Surveillez donc les événements 37910 et 37893, que le relais syslog envoie à Cockpit.
+
+## Contrôle TCP strict
+
+Mesuré avec `state: keep`, l'`anti-replay` strict et l'inspection active.
+
+| Scénario | Essais | Nouvelles connexions | Sessions ouvertes |
+|---|---|---|---|
+| Bascule commandée | 4 | 0,8 à 1,5 s | conservées, 1,6 s au plus |
+| Ports hub, egress et HA du primaire coupés | 1 | 4,7 s | conservées, 6,5 s |
+| Retour des ports, avec failback | 1 | 1,5 puis 2,4 s | conservées, 6,7 s |
+
+Les autres mesures de cette page datent du mode *sloppy*. La perte d'une Public Gateway n'a pas été rejouée en mode strict : une session Internet qui disparaît du firewall n'y est plus recréée par un paquet du client, il doit se reconnecter.
+
 ## Perte d'une zone, simulée
 
 Scaleway ne permet pas d'éteindre une zone. Le test coupe les ports du firewall de la zone et rend sa Public Gateway injoignable depuis le survivant, avec le primaire dans la zone perdue.

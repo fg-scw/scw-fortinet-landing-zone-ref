@@ -11,8 +11,12 @@
 # HUB_EGRESS_NET, ONPREM_VPN, EGRESS_PGWS, internal_nets.
 #
 # rules: action pass|block, interface hub (default)|egress, protocol
-# any|tcp|udp|icmp, state sloppy (default)|keep, optional port / port_end
-# (tcp and udp only). source / destination: alias, CIDR or any.
+# any|tcp|udp|icmp, optional port / port_end (tcp and udp only), state keep
+# (default)|sloppy. sloppy accepts a TCP session seen midway: asymmetric flows only.
+# source / destination: alias, CIDR or any.
+#
+# inspection: IPS and antivirus on every pass rule, true by default. Signatures are
+# updated only with a FortiGuard contract. HTTPS content is not decrypted.
 #
 # nat_outbound is not supported on FortiGate. The [EGRESS] rule SNATs the
 # spokes to the egress data VIP.

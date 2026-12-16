@@ -267,6 +267,10 @@ variable "policy" {
     - aliases: name => CIDRs, usable as source/destination.
     - rules: source/destination are an alias (built-in: SPOKE_NETS, HUB_EGRESS_NET,
       ONPREM_VPN, EGRESS_PGWS, internal_nets, or yours), a CIDR or "any".
+      state is keep (a TCP session starts with its SYN) or sloppy (accept a session
+      seen midway, for asymmetric flows only).
+    - inspection: IPS and antivirus on every pass rule. Up-to-date signatures need a
+      FortiGuard contract; HTTPS content is not decrypted.
     - nat_outbound: not supported on FortiGate yet (must stay empty).
   EOT
   type = object({
@@ -280,8 +284,9 @@ variable "policy" {
       protocol    = optional(string, "any")
       port        = optional(number)
       port_end    = optional(number)
-      state       = optional(string, "sloppy")
+      state       = optional(string, "keep")
     })), [])
+    inspection = optional(bool, true)
     nat_outbound = optional(list(object({
       description = string
       source      = string

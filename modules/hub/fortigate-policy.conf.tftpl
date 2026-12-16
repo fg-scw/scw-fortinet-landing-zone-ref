@@ -1,5 +1,8 @@
 config system settings
-    set tcp-session-without-syn enable
+    set tcp-session-without-syn ${sloppy ? "enable" : "disable"}
+end
+config log setting
+    set fwpolicy-implicit-log ${implicit_log ? "enable" : "disable"}
 end
 config firewall address
 %{ for c in cidrs ~}
@@ -40,7 +43,17 @@ config firewall policy
         set logtraffic ${r.log ? "all" : "disable"}
 %{ if r.action == "pass" ~}
         set nat ${r.nat ? "enable" : "disable"}
-        set tcp-session-without-syn ${r.state == "sloppy" ? "all" : "none"}
+%{ if sloppy ~}
+        set tcp-session-without-syn ${r.state == "sloppy" ? "all" : "disable"}
+%{ endif ~}
+%{ if inspection ~}
+        set utm-status enable
+        set ssl-ssh-profile "certificate-inspection"
+        set ips-sensor "default"
+        set av-profile "default"
+%{ else ~}
+        set utm-status disable
+%{ endif ~}
 %{ endif ~}
     next
 %{ endfor ~}
