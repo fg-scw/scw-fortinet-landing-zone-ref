@@ -64,6 +64,11 @@ run "slot_five_with_bypass" {
   }
 
   assert {
+    condition     = alltrue([for acl in scaleway_vpc_acl.this : alltrue([for r in acl.rules : r.src_port_high == 65535 && r.dst_port_high != 0])])
+    error_message = "Every rule, ICMP included, must spell all ports 0-65535, as the API stores it."
+  }
+
+  assert {
     condition     = scaleway_vpc_acl.this["pub"].default_policy == "drop" && output.endpoint_target.project_id == var.hub.project_id
     error_message = "Default-deny NACL; endpoints go to the hub project."
   }
