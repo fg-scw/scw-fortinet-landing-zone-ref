@@ -93,7 +93,8 @@ check_macs() { # $1 host; FGT_MACS "port2=<mac> ..."
 
 # A node can boot with a valid licence and leave vCPUs idle: FortiOS counts them once, at boot,
 # before it has read the licence. One reboot brings them in. Never `execute cpu add`: on a live
-# pair it froze both nodes at the next failover.
+# pair it froze both nodes at the next failover. The target is the VM total, never the licence
+# count the node reports: a duplicate licence reports "1 CPU/1 allowed" and would pass.
 cpus() { cli "$1" <<<'execute cpu show' | awk '/Active CPU number:/ { a = $NF } /Total CPU number:/ { t = $NF } END { print a "/" t }'; }
 check_cpus() { # $1 host
   local c; c=$(cpus "$1")
