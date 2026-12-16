@@ -121,7 +121,18 @@ Mesuré avec `state: keep`, l'`anti-replay` strict et l'inspection active.
 | Ports hub, egress et HA du primaire coupés | 1 | 4,7 s | conservées, 6,5 s |
 | Retour des ports, avec failback | 1 | 1,5 puis 2,4 s | conservées, 6,7 s |
 
-Les autres mesures de cette page datent du mode *sloppy*. La perte d'une Public Gateway n'a pas été rejouée en mode strict : une session Internet qui disparaît du firewall n'y est plus recréée par un paquet du client, il doit se reconnecter.
+Les autres mesures de cette page datent du mode *sloppy*.
+
+Perte simulée de la Public Gateway préférée : le firewall envoie ses trames pour elle vers une MAC inexistante. Trois sessions TCP vers un serveur Internet : active, un paquet toutes les 10 s, et réception seule.
+
+| Scénario | Essais | Nouvelles connexions | Sessions ouvertes |
+|---|---|---|---|
+| Gateway perdue, strict | 3 | 3,4 à 4,1 s | reset 4 à 8 s après la perte, réouverture immédiate par l'autre gateway |
+| Gateway perdue, *sloppy* | 1 | 3,4 s | identique |
+| Gateway de retour, strict | 4 | aucune coupure | reset 4 s après le retour, au paquet suivant pour une session peu active |
+| Firewall primaire et sa gateway perdus ensemble, strict | 1 | 17,7 s | reset 23 à 28 s après la perte |
+
+Le client reçoit un reset : il doit se reconnecter, mais il n'attend pas un timeout. Le mode strict ne change pas ce comportement. La simulation ne bloque que l'aller ; une gateway réellement arrêtée ne livrerait plus non plus les paquets entrants.
 
 ## Perte d'une zone, simulée
 
