@@ -8,6 +8,7 @@
 #                         primary, which syncs the secondary (policy.tf)
 # Inputs come from the environment, never argv, since they carry secrets:
 #   ready:  FGT_HOST FGT_JUMP (bastion "bastion@<ip>:<port>") FGT_LICENSED (1|0)
+#           FGT_VCPUS (vCPUs the license covers; empty: all of the VM)
 #           FGT_MACS ("port2=<mac> ...")
 #   policy: FGT_HOSTS ("<ip>=<bastion> ...", each node through the bastion of
 #           its zone) FGT_CONFIG FGT_POLICY_IDS ("1 2 ...")
@@ -93,19 +94,26 @@ check_macs() { # $1 host; FGT_MACS "port2=<mac> ..."
 
 # A node can boot with a valid licence and leave vCPUs idle: FortiOS counts them once, at boot,
 # before it has read the licence. One reboot brings them in. Never `execute cpu add`: on a live
-# pair it froze both nodes at the next failover. The target is the VM total, never the licence
-# count the node reports: a duplicate licence reports "1 CPU/1 allowed" and would pass.
+# pair it froze both nodes at the next failover. The target is the VM total, or
+# FGT_VCPUS if lower, never the licence count the node reports: a duplicate licence reports
+# "1 CPU/1 allowed" and would pass.
 cpus() { cli "$1" <<<'execute cpu show' | awk '/Active CPU number:/ { a = $NF } /Total CPU number:/ { t = $NF } END { print a "/" t }'; }
+cpus_ok() { # $1 "used/total"
+  local used=${1%/*} want=${1#*/}
+  [ -n "$used" ] && [ -n "$want" ] || return 1
+  [ -n "${FGT_VCPUS:-}" ] && [ "$FGT_VCPUS" -lt "$want" ] && want=$FGT_VCPUS
+  [ "$used" -ge "$want" ]
+}
 check_cpus() { # $1 host
   local c; c=$(cpus "$1")
-  [ "$c" != / ] && [ "${c%/*}" = "${c#*/}" ] && return
+  cpus_ok "$c" && return
   log "$c vCPUs in use, rebooting once"
   reboot_node "$1"
   for _ in $(seq 60); do
     sleep 10
     status "$1" | grep 'License Status: Valid' >/dev/null || continue
     c=$(cpus "$1") || continue
-    [ "$c" != / ] && [ "${c%/*}" = "${c#*/}" ] && return
+    cpus_ok "$c" && return
   done
   log "still $c vCPUs in use: check 'code' and 'dup' in 'diagnose hardware sysinfo vm full'"
   return 1

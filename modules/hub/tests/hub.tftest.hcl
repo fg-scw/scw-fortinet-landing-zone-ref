@@ -325,6 +325,22 @@ run "rejects_image_and_snapshot" {
   expect_failures = [var.firewall]
 }
 
+run "rejects_fractional_licensed_vcpus" {
+  command = plan
+
+  variables {
+    firewall = {
+      licensed_vcpus = 2.5
+      nodes = {
+        fw1 = { zone = "fr-par-1", image = "fortigate" }
+        fw2 = { zone = "fr-par-2", image = "fortigate" }
+      }
+    }
+  }
+
+  expect_failures = [var.firewall]
+}
+
 run "rejects_missing_license_file" {
   command = plan
 

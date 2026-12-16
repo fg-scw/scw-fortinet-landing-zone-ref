@@ -108,6 +108,9 @@ variable "firewall" {
   description = "FortiGate-VM FGCP pair, without public IP. Each node boots from exactly one of: a block snapshot of the factory FortiOS KVM image (a fresh volume is created from it) or an image (label or zone-local ID) of it. Never a disk that has already booted: FortiOS reads its cloud-init user data at first boot only. Node zones must offer Public Gateways, VPN and LB (fr-par-1 and fr-par-2, not fr-par-3)."
   type = object({
     instance_type = optional(string, "POP2-2C-8G")
+    # vCPUs covered by each node's license, for an Instance larger than the license (more
+    # bandwidth, idle vCPUs). null: the license covers every vCPU, and fw_ready checks it.
+    licensed_vcpus = optional(number)
     disk = optional(object({
       size_gb = optional(number, 10)
       iops    = optional(number, 5000)
@@ -184,6 +187,11 @@ variable "firewall" {
   validation {
     condition     = alltrue([for n in values(var.firewall.nodes) : n.license_file == null || fileexists(coalesce(n.license_file, "-"))])
     error_message = "firewall.nodes.*.license_file must be an existing file."
+  }
+
+  validation {
+    condition     = var.firewall.licensed_vcpus == null || try(var.firewall.licensed_vcpus >= 1 && floor(var.firewall.licensed_vcpus) == var.firewall.licensed_vcpus, false)
+    error_message = "firewall.licensed_vcpus must be a whole number, 1 or more."
   }
 }
 

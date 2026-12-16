@@ -315,6 +315,7 @@ resource "terraform_data" "fw_ready" {
       FGT_HOST     = each.value.ip.mgmt
       FGT_JUMP     = local.bastion[each.key]
       FGT_LICENSED = each.value.license_file == null ? "0" : "1"
+      FGT_VCPUS    = var.firewall.licensed_vcpus == null ? "" : tostring(var.firewall.licensed_vcpus)
       FGT_MACS     = join(" ", [for net in local.fw_nic_order : "${local.fw_if[net]}=${lower(local.fw_nic[net][each.key].mac_address)}"])
     }
   }

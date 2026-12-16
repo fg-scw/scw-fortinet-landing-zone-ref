@@ -48,10 +48,15 @@ check "nothing pushed to a split pair" 0 "$(grep -vc 'get system status' "$calls
 # vCPUs: CPUS holds the active count of each successive boot.
 status() { echo 'License Status: Valid'; }
 reboot_node() { echo reboot >>"$calls"; }
-cli() { cat >/dev/null; printf 'hub-fw1 # Active CPU number: %s\nTotal CPU number: 2\n' "$([ -s "$calls" ] && echo "$AFTER" || echo "$BEFORE")"; }
-cpu_case() { : >"$calls"; BEFORE=$1 AFTER=$2; check_cpus 10.0.6.11 2>/dev/null; echo "$? $(wc -l <"$calls" | tr -d ' ')"; }
+cli() { cat >/dev/null; printf 'hub-fw1 # Active CPU number: %s\nTotal CPU number: %s\n' "$([ -s "$calls" ] && echo "$AFTER" || echo "$BEFORE")" "$VM"; }
+cpu_case() { : >"$calls"; BEFORE=$1 AFTER=$2 VM=${3:-2} FGT_VCPUS=${4:-}; check_cpus 10.0.6.11 2>/dev/null; echo "$? $(wc -l <"$calls" | tr -d ' ')"; }
 check "all vCPUs in use: no reboot" "0 0" "$(cpu_case 2 2)"
 check "one vCPU idle: one reboot" "0 1" "$(cpu_case 1 2)"
 check "still idle after the reboot: refused" "1 1" "$(cpu_case 1 1)"
+check "16 vCPUs, licence of 4 not declared: refused" "1 1" "$(cpu_case 4 4 16)"
+check "16 vCPUs, licence of 4 declared: no reboot" "0 0" "$(cpu_case 4 4 16 4)"
+check "16 vCPUs, licence of 4, duplicate licence: refused" "1 1" "$(cpu_case 1 1 16 4)"
+check "declared licence above the VM: VM total" "0 0" "$(cpu_case 2 2 2 8)"
+check "unreadable count: refused" "1 1" "$(cpu_case '' '' '')"
 
 exit $fails
