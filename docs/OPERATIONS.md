@@ -70,6 +70,8 @@ terraform apply -replace='module.hub.scaleway_iam_api_key.fw_invoke'    # clé d
 terraform apply -replace='module.hub.scaleway_iam_api_key.ipam_follow'  # clé du conteneur
 ```
 
+Une organisation peut limiter la durée de vie des clés API (Security settings dans la console IAM) : les clés reçoivent alors une date d'expiration, un an au plus sur l'organisation de test. Une clé expirée n'empêche pas FGCP de basculer, mais les VIP ne sont plus déplacées dans l'IPAM. `terraform plan` affiche l'avertissement `failover_keys_expiry` 60 jours avant : lancez-le au moins une fois par mois et notez la date d'expiration dans votre agenda.
+
 Aucun nœud n'est reconstruit. Si une bascule échoue entre-temps, déplacez les VIP avec la ligne du primaire de `terraform output -json failover_commands`.
 
 ## Accès direct aux firewalls

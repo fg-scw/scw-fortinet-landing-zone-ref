@@ -40,6 +40,11 @@ resource "scaleway_iam_api_key" "ipam_follow" {
   application_id     = scaleway_iam_application.ipam_follow.id
   default_project_id = local.project_id
   description        = "${var.name} firewall failover container"
+
+  # The organization can impose an expiry date. Without this, every apply renews the key.
+  lifecycle {
+    ignore_changes = [expires_at]
+  }
 }
 
 resource "scaleway_container_namespace" "this" {
@@ -109,4 +114,20 @@ resource "scaleway_iam_api_key" "fw_invoke" {
   application_id     = scaleway_iam_application.fw_invoke.id
   default_project_id = local.project_id
   description        = "${var.name} FortiGate automation stitch"
+
+  # The organization can impose an expiry date. Without this, every apply renews the key.
+  lifecycle {
+    ignore_changes = [expires_at]
+  }
+}
+
+# An expired key stops the IPAM write of a failover, and nothing else reports it.
+check "failover_keys_expiry" {
+  assert {
+    condition = alltrue([
+      for k in [scaleway_iam_api_key.ipam_follow, scaleway_iam_api_key.fw_invoke] :
+      try(timecmp(k.expires_at, timeadd(plantimestamp(), "1440h")) > 0, true) # no date: no expiry
+    ])
+    error_message = "A failover API key expires in less than 60 days. Renew both keys: see \"Faire tourner les clés de bascule\" in docs/OPERATIONS.md."
+  }
 }

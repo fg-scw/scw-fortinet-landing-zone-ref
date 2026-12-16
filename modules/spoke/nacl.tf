@@ -60,7 +60,7 @@ resource "scaleway_vpc_acl" "this" {
   default_policy = "drop"
 
   # The API reads a 0-0 range as port 0, not any port, for every protocol with ports
-  # (ANY included). All ports is spelled 0-65535.
+  # (ANY included). All ports is spelled 0-65535, also for ICMP: the API stores it so.
   dynamic "rules" {
     for_each = local.nacl[each.key]
     content {
@@ -69,9 +69,9 @@ resource "scaleway_vpc_acl" "this" {
       source        = rules.value.source
       destination   = rules.value.destination
       src_port_low  = 0
-      src_port_high = rules.value.protocol == "ICMP" ? 0 : 65535
+      src_port_high = 65535
       dst_port_low  = rules.value.port
-      dst_port_high = rules.value.protocol != "ICMP" && rules.value.port_end == 0 ? 65535 : rules.value.port_end
+      dst_port_high = rules.value.port_end == 0 ? 65535 : rules.value.port_end
       description   = rules.value.description
     }
   }
