@@ -35,6 +35,17 @@ La nouvelle VM reprend la licence de l'ancienne, et FortiGuard peut la compter c
 
 `License Status: Valid` ne suffit pas : un nœud peut démarrer avec 1 vCPU actif sur 2. `fortigate.sh ready` compare les vCPU actifs et présents (`execute cpu show`), redémarre le nœud une fois s'il en manque (90 s mesurées sur un secondaire), puis arrête l'apply s'il en manque encore. Contrôlez alors `code` et `dup` dans `diagnose hardware sysinfo vm full`. N'utilisez pas `execute cpu add` sur un cluster en service : les deux nœuds ont gelé à la bascule suivante.
 
+## Dimensionnement
+
+Mesuré entre deux spokes sur `POP2-2C-8G`, 2 vCPU actifs, HTTP en clair et iperf3.
+
+| Trafic | Avec IPS et antivirus | Sans inspection | Limite |
+|---|---|---|---|
+| Gros transferts, 8 flux, en continu | 399 Mbit/s | 399 Mbit/s | bande passante de l'Instance (400 Mbit/s annoncés), CPU à 23 % au plus |
+| Nouvelles connexions HTTP de 4 ko | 3 900 par seconde | 9 400 par seconde | CPU à 98 % avec inspection, 40 % sans |
+
+L'Instance dépasse 400 Mbit/s par rafales de quelques secondes (jusqu'à 3 Gbit/s vus), puis revient à sa limite. Pour plus de débit, prenez une Instance plus grande ; pour plus de connexions par seconde, plus de vCPU licenciés. Une bascule commandée pendant un transfert continu n'a coupé aucune connexion (deux essais, au plus 2 s de creux).
+
 ## Après la réparation d'un firewall
 
 Un nœud qui a perdu ses ports revient secondaire avec ses link monitors figés à `dead`. À sa prochaine prise de rôle, ses routes par défaut tomberaient 2 s et les sessions Internet disparaîtraient du firewall ([détail](HA-CONTENEUR.md#silence-des-sessions-internet)). Une fois le nœud in-sync, remettez-les à zéro, sur ce secondaire uniquement :
@@ -114,7 +125,7 @@ La même erreur vient aussi du nettoyage du conteneur de bascule, qui se termine
 - Les chemins Internet créés dans le projet (IP publique d'instance, Load Balancer, nœuds Kapsule avec IP publique) ne passent pas par le firewall. Le contrôle passe par un inventaire : `scw instance ip list project-id=<projet>`, `scw lb list project-id=<projet>`.
 - Le state contient le mot de passe `admin`, le mot de passe HA, les user data des firewalls (licences comprises) et les clés de bascule : protégez le bucket.
 - Une session TCP doit commencer par un SYN (`state: keep`, par défaut). Les sessions ouvertes survivent quand même à une bascule, car FGCP les synchronise, jamais à la perte d'une Public Gateway, car l'IP publique change. `state: sloppy` accepte une session prise en cours de route : à réserver à un flux asymétrique. Voir aussi [Après la réparation d'un firewall](#après-la-réparation-dun-firewall).
-- L'IPS et l'antivirus ne voient pas le contenu HTTPS : le profil `certificate-inspection` lit seulement le certificat. Le débit avec inspection n'a pas été mesuré sur `POP2-2C-8G`.
+- L'IPS et l'antivirus ne voient pas le contenu HTTPS : le profil `certificate-inspection` lit seulement le certificat. Débits mesurés : [Dimensionnement](#dimensionnement).
 - Le heartbeat FGCP n'a qu'un lien : en unicast, FortiOS ne prend qu'une adresse de pair. Voir [Split brain](HA-CONTENEUR.md#split-brain).
 - `policy.nat_outbound` n'est pas pris en charge : le trafic Internet des spokes sort par la VIP egress.
 - Les NACL laissent revenir TCP et UDP sur 32768-65535 depuis toute source : un service qui écoute sur ces ports est joignable hors du spoke, sauf derrière le security group de référence du spoke (sortie `security_group_ids`). Tout opérateur du projet peut modifier ces groupes : surveillez-les par Audit Trail. Un security group sur une carte Private Network y désactive l'IPv6, et les NACL n'ont ni règles ni routes IPv6.
