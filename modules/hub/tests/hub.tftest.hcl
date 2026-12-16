@@ -259,7 +259,7 @@ run "customer_policy_goes_first" {
     policy = {
       aliases = { MONITORING = ["10.0.4.50/32"] }
       rules = [
-        { description = "Monitoring to genomic", action = "pass", source = "MONITORING", destination = "10.96.8.0/21", protocol = "tcp", port = 9100, port_end = 9101 },
+        { description = "Monitoring to genomic", action = "pass", source = "MONITORING", destination = "10.96.8.0/21", protocol = "tcp", port = 9100, port_end = 9101, state = "keep" },
         { description = "No SMTP out", action = "block", source = "SPOKE_NETS", destination = "any", protocol = "tcp", port = 25, state = "keep" },
       ]
     }
@@ -268,6 +268,7 @@ run "customer_policy_goes_first" {
   assert {
     condition = alltrue([
       can(regex("(?s)edit 1\\s+set name \"lz-1\"\\s+set comments \"Monitoring to genomic\"\\s+set srcintf \"port3\"\\s+set dstintf \"any\"\\s+set srcaddr \"MONITORING\"\\s+set dstaddr \"net-10.96.8.0_21\".*?set service \"lz-tcp-9100-9101\"", terraform_data.fw_policy.input)),
+      can(regex("(?s)edit 1\\s.*?set tcp-session-without-syn disable\\s+next", terraform_data.fw_policy.input)),
       can(regex("(?s)edit 2\\s+set name \"lz-2\"\\s+set comments \"No SMTP out\".*?set dstaddr \"all\".*?set action deny", terraform_data.fw_policy.input)),
       can(regex("(?s)edit 3\\s+set name \"lz-3\"\\s+set comments \"\\[EW\\]", terraform_data.fw_policy.input)),
       can(regex("(?s)edit \"lz-tcp-9100-9101\"\\s+set tcp-portrange 9100-9101", terraform_data.fw_policy.input)),
